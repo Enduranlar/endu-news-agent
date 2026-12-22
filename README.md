@@ -263,28 +263,19 @@ item, and a stronger **summary model** writes the twice-weekly report intro. Bot
 come from `.env`:
 
 ```ini
-LLM_FILTER_MODEL=anthropic/claude-haiku-4.5
-LLM_SUMMARY_MODEL=anthropic/claude-sonnet-4.6
+LLM_FILTER_MODEL=claude-haiku-5-5
+LLM_SUMMARY_MODEL=claude-sonnet-5-6
 ```
 
-**Model ids are provider-specific and are not interchangeable.** The same model
-is named differently on each provider, and the wrong form fails on every single
-call rather than degrading:
-
-| | filter | summary |
-|---|---|---|
-| OpenRouter (`OPENROUTER_API_KEY`) | `anthropic/claude-haiku-4.5` | `anthropic/claude-sonnet-4.6` |
-| Anthropic API (`ANTHROPIC_API_KEY`) | `claude-haiku-4-5` | `claude-sonnet-4-6` |
-
-OpenRouter wins when both keys are set. After changing either the key or a model
-id, check it with one cheap live call:
+Both run on the Anthropic API with `ANTHROPIC_API_KEY`. After changing the key or a
+model id, check it with one cheap live call per model:
 
 ```bash
 python -m src.main test-llm
 ```
 
 ```
-Checking openrouter: anthropic/claude-haiku-4.5 + anthropic/claude-sonnet-4.6 — one small live call per model.
+Checking claude-haiku-5-5 + claude-sonnet-5-6 — one small live call per model.
 
 [OK  ]   2.3s  $0.00043
 ```
@@ -292,8 +283,9 @@ Checking openrouter: anthropic/claude-haiku-4.5 + anthropic/claude-sonnet-4.6 �
 It exercises exactly what the pipeline needs — a JSON-schema **structured** call
 on the filter model plus a text call on the summary model — and **exits non-zero**
 on failure, so it can gate a deploy. It writes to an in-memory database, never
-the real one. Typical failures it catches: a model id that doesn't exist on this
-provider, a model that can't do structured outputs, an expired key, no credit.
+the real one. Typical failures it catches: a model id that doesn't exist, a model
+without structured outputs or effort levels (the pipeline needs both), an expired
+key, no credit.
 
 ### A retired experiment
 
@@ -312,14 +304,14 @@ entirely different models.
 
 ### Cost tracking
 
-With `OPENROUTER_API_KEY` set, every call's **real cost** (returned by OpenRouter)
-is logged per agent and model, and shows up in two places: a **cost panel in the
-web admin UI** (today / 7d / 30d per agent) and a **footer line on each report**
+Every call's tokens and cost are logged, and show up in two places: a **cost panel
+in the web admin UI** (today / 7d / 30d) and a **footer line on each report**
 ("Bu rapor: 84 çağrı · 412k token · $0.31"). `status` prints the same totals.
 
-> Agents pinned with `provider: anthropic` use the direct Anthropic API, which
-> reports tokens but not price — those calls log $0. Also pick models that
-> support structured outputs (JSON schema); the pipeline relies on them.
+The API returns token counts but not a price, so the cost is computed from the
+`PRICES` table in `src/llm.py`. Update it when a price changes or you switch models;
+a model that isn't listed logs $0 and a warning. Rows from before the move off
+OpenRouter keep the price OpenRouter returned.
 
 ---
 
@@ -508,8 +500,8 @@ the full variable list. Key knobs:
 | `AGENT_STATE_DIR` | _(empty)_ | Path to a separate git repo holding `config/`, `reports/`, and `data/agent.db`. Unset = state lives under the code repo. See "Separating state into its own repo". |
 | `INGEST_SINCE_DATE` | _(empty)_ | `YYYY-MM-DD` floor (Europe/Istanbul). Posts/articles dated before it are ignored at ingestion and never stored. Set on first deploy to avoid backfilling old history. When set, it's the authoritative first-run gate (overrides the `*_FIRST_RUN_LIMIT` counts for dated sources). |
 | `SOCIAVAULT_DAILY_CREDIT_BUDGET` | 400 | Hard daily credit ceiling. Discovery degrades first. |
-| `LLM_FILTER_MODEL` | `claude-haiku-4-5` | Cheap model for per-item relevance + source vetting. |
-| `LLM_SUMMARY_MODEL` | `claude-sonnet-4-6` | Stronger model for the twice-weekly summary. |
+| `LLM_FILTER_MODEL` | `claude-haiku-5-5` | Cheap model for per-item relevance + source vetting. |
+| `LLM_SUMMARY_MODEL` | `claude-sonnet-5-6` | Stronger model for the twice-weekly summary. |
 | `IG_FIRST_RUN_LIMIT` | 6 | Most-recent N posts ingested on a handle's first run. |
 | `SITE_MAX_NEW_PER_RUN` | 15 | Cap on new articles per raw site per run. |
 | `RAW_ITEM_RETENTION_DAYS` | 90 | Raw items older than this are purged each `daily` run. |

@@ -39,6 +39,9 @@ DB_FILE = DATA_DIR / "agent.db"                 # legacy single-agent DB
 SHARED_DB_FILE = DATA_DIR / "shared.db"        # global: SociaVault credits + fetch dedup
 LOG_FILE = LOGS_DIR / "agent.log"
 
+DEFAULT_FILTER_MODEL = "claude-haiku-5-5"
+DEFAULT_SUMMARY_MODEL = "claude-sonnet-5-6"
+
 
 class ConfigError(RuntimeError):
     """Raised when required configuration / secrets are missing or invalid."""
@@ -56,6 +59,21 @@ def _require(name: str) -> str:
 
 def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip() or default
+
+
+def model_id(name: str, default: str) -> str:
+    """A model id from the environment, rejecting OpenRouter-style ones.
+
+    Checked up front because a wrong id fails on every call, and a failed scoring
+    batch is stored as not-relevant — a stale .env would quietly empty the report.
+    """
+    val = _optional(name, default)
+    if "/" in val:
+        raise ConfigError(
+            f"{name}={val} is an OpenRouter model id; the Anthropic API uses ids "
+            f"like {default}. Update it in .env."
+        )
+    return val
 
 
 def _int(name: str, default: int) -> int:
@@ -92,10 +110,6 @@ class Settings:
     report_from: str
     report_to: list[str] = field(default_factory=list)
 
-    # OpenRouter (optional; preferred when set — many models + real cost reporting)
-    openrouter_api_key: str = ""
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
-
     # Behaviour knobs
     ingest_since_date: str = ""  # 'YYYY-MM-DD' floor; items before it are ignored
     ig_first_run_limit: int = 6
@@ -106,17 +120,6 @@ class Settings:
     @property
     def has_proxy(self) -> bool:
         return bool(self.outbound_proxy_url)
-
-    @property
-    def default_provider(self) -> str:
-        return "openrouter" if self.openrouter_api_key else "anthropic"
-
-    def api_key_for(self, provider: str) -> str:
-        return (
-            self.openrouter_api_key
-            if provider == "openrouter"
-            else self.anthropic_api_key
-        )
 
 
 def load_settings(require_email: bool = True, require_llm: bool = True) -> Settings:
@@ -129,13 +132,10 @@ def load_settings(require_email: bool = True, require_llm: bool = True) -> Setti
 
     sociavault_api_key = _require("SOCIAVAULT_API_KEY")
 
-    anthropic_api_key = _optional("ANTHROPIC_API_KEY")
-    openrouter_api_key = _optional("OPENROUTER_API_KEY")
-    if require_llm and not (openrouter_api_key or anthropic_api_key):
-        raise ConfigError(
-            "No LLM credentials: set OPENROUTER_API_KEY (recommended — many models "
-            "+ cost accounting) or ANTHROPIC_API_KEY in .env."
-        )
+    if require_llm:
+        anthropic_api_key = _require("ANTHROPIC_API_KEY")
+    else:
+        anthropic_api_key = _optional("ANTHROPIC_API_KEY")
 
     if require_email:
         smtp_host = _require("SMTP_HOST")
@@ -167,12 +167,8 @@ def load_settings(require_email: bool = True, require_llm: bool = True) -> Setti
         sociavault_api_key=sociavault_api_key,
         sociavault_daily_credit_budget=_int("SOCIAVAULT_DAILY_CREDIT_BUDGET", 400),
         anthropic_api_key=anthropic_api_key,
-        llm_filter_model=_optional("LLM_FILTER_MODEL", "claude-haiku-4-5"),
-        llm_summary_model=_optional("LLM_SUMMARY_MODEL", "claude-sonnet-4-6"),
-        openrouter_api_key=openrouter_api_key,
-        openrouter_base_url=_optional(
-            "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
-        ),
+        llm_filter_model=model_id("LLM_FILTER_MODEL", DEFAULT_FILTER_MODEL),
+        llm_summary_model=model_id("LLM_SUMMARY_MODEL", DEFAULT_SUMMARY_MODEL),
         outbound_proxy_url=_optional("OUTBOUND_PROXY_URL"),
         smtp_host=smtp_host,
         smtp_port=_int("SMTP_PORT", 587),

@@ -36,7 +36,7 @@ global). Tone of reports: concise, scannable, useful to a busy founder.
   **Article text:** `trafilatura`. **Email:** `smtplib` + `email` stdlib.
 - **LLM:** Anthropic API. Use a cheap/fast model for per-item relevance filtering and a
   stronger model for writing the twice-weekly summary. Defaults (verify they are current
-  at build time): filtering = `claude-haiku-4-5`, summary = `claude-sonnet-4-6`.
+  at build time): filtering = `claude-haiku-5-5`, summary = `claude-sonnet-5-6`.
 - **Proxy:** the VPS has a Turkish residential IP proxy. Route **only** SociaVault and
   any Turkish-site fetches through it via an env var (`OUTBOUND_PROXY_URL`). Make the
   proxy optional per-request so LLM/email traffic can go direct.
@@ -97,8 +97,8 @@ SMTP_PASS=...
 REPORT_FROM=agent@yourstore.com
 REPORT_TO=founder@yourstore.com               # comma-separated allowed
 SOCIAVAULT_DAILY_CREDIT_BUDGET=400            # hard stop guardrail (see §8)
-LLM_FILTER_MODEL=claude-haiku-4-5
-LLM_SUMMARY_MODEL=claude-sonnet-4-6
+LLM_FILTER_MODEL=claude-haiku-5-5
+LLM_SUMMARY_MODEL=claude-sonnet-5-6
 ```
 
 Never log secrets. Load via `python-dotenv`. Fail fast with a clear message if any

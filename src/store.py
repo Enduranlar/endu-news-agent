@@ -155,9 +155,9 @@ CREATE TABLE IF NOT EXISTS memory_index (
 );
 CREATE INDEX IF NOT EXISTS idx_memory_index_token ON memory_index(token);
 
--- Per-call LLM accounting for the cost report. cost_usd is the real cost when the
--- provider returns it (OpenRouter); it stays 0 for the direct Anthropic API,
--- which reports tokens but not price.
+-- Per-call LLM accounting for the cost report. cost_usd is computed from token
+-- counts and the PRICES table in src/llm.py; rows written while the agent ran on
+-- OpenRouter (2026-08 to 2026-12) hold the price OpenRouter returned.
 CREATE TABLE IF NOT EXISTS llm_usage (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     ts                TEXT NOT NULL,
