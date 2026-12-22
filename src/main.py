@@ -47,16 +47,10 @@ def _llm_client(cfg, store):
     """The model client: filter model for scoring, summary model for prose."""
     from .llm import LLMClient
 
-    provider = cfg.default_provider
-    key = cfg.api_key_for(provider)
-    if not key:
-        env = "OPENROUTER_API_KEY" if provider == "openrouter" else "ANTHROPIC_API_KEY"
-        raise settings.ConfigError(f"{env} is required for provider {provider!r}")
     return LLMClient(
-        api_key=key,
+        api_key=cfg.anthropic_api_key,
         filter_model=cfg.llm_filter_model,
         summary_model=cfg.llm_summary_model,
-        provider=provider, base_url=cfg.openrouter_base_url,
         store=store,
     )
 
@@ -87,8 +81,8 @@ def cmd_daily(args: argparse.Namespace) -> int:
     web_sources = load_web_sources()
     interests = load_interests()
     memory = load_memory_config()
-    log.info("models: filter=%s summary=%s via %s",
-             cfg.llm_filter_model, cfg.llm_summary_model, cfg.default_provider)
+    log.info("models: filter=%s summary=%s",
+             cfg.llm_filter_model, cfg.llm_summary_model)
 
     settings.ensure_dirs()
 
@@ -502,26 +496,19 @@ def cmd_test_llm(args: argparse.Namespace) -> int:
     plus a text call on the summary model when it differs. Exits non-zero on
     failure, so it can gate a deploy or run from cron.
 
-    Worth running after any model or provider change: a model id valid on one
-    provider is often invalid on another, and the failure otherwise surfaces
-    mid-run as a 400 on every scoring batch."""
+    Worth running after any model change: a bad model id otherwise surfaces
+    mid-run as an error on every scoring batch."""
     from pathlib import Path
 
     cfg = settings.load_settings(require_email=False, require_llm=True)
-    provider = cfg.default_provider
 
     # In-memory ledger so the check never writes to the real database.
     mem = Store(Path(":memory:"))
-    print(f"Checking {provider}: {cfg.llm_filter_model}"
+    print(f"Checking {cfg.llm_filter_model}"
           + (f" + {cfg.llm_summary_model}"
              if cfg.llm_summary_model != cfg.llm_filter_model else "")
           + " — one small live call per model.\n")
-    try:
-        llm = _llm_client(cfg, mem)
-    except settings.ConfigError as exc:
-        print(f"[FAIL] {exc}", file=sys.stderr)
-        mem.close()
-        return 1
+    llm = _llm_client(cfg, mem)
     try:
         res = llm.probe()
     finally:
@@ -537,10 +524,9 @@ def cmd_test_llm(args: argparse.Namespace) -> int:
         print("       └─ summary model failed")
     if not res.ok:
         print(
-            "\nCommon causes: a model id that doesn't exist on this provider "
-            "(OpenRouter wants e.g. 'anthropic/claude-haiku-4.5', the Anthropic "
-            "API wants 'claude-haiku-4-5'), a model that can't do structured "
-            "outputs (JSON schema — required), no credit, or a bad API key.",
+            "\nCommon causes: a model id that doesn't exist, a model without "
+            "structured outputs or effort levels (both required; "
+            "claude-haiku-4-5 has no effort levels), no credit, or a bad API key.",
             file=sys.stderr,
         )
         return 1

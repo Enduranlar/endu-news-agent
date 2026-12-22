@@ -157,13 +157,15 @@ def main(argv: list[str]) -> int:
     if not api_key:
         print("ANTHROPIC_API_KEY is not set (needed for dedup).", file=sys.stderr)
         return 2
-    llm = LLMClient(
-        api_key,
-        os.environ.get("LLM_FILTER_MODEL", "claude-haiku-4-5").strip()
-        or "claude-haiku-4-5",
-        os.environ.get("LLM_SUMMARY_MODEL", "claude-sonnet-4-6").strip()
-        or "claude-sonnet-4-6",
-    )
+    try:
+        llm = LLMClient(
+            api_key,
+            settings.model_id("LLM_FILTER_MODEL", settings.DEFAULT_FILTER_MODEL),
+            settings.model_id("LLM_SUMMARY_MODEL", settings.DEFAULT_SUMMARY_MODEL),
+        )
+    except settings.ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     targets = _resolve_targets(args.paths)
     if not targets:
